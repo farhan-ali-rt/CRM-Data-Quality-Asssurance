@@ -1,0 +1,683 @@
+# yaml-language-server: $schema=../schema/playbook.schema.json
+apiVersion: crm-health/v1
+kind: Playbook
+metadata:
+  id: salesforce-data-quality-v1
+  name: Salesforce Data Quality
+  layer: salesforce
+  version: "1.2.0"
+  tenant_id: null
+rules:
+  # ── Module 1: Completeness ──────────────────────────────────────────────
+  - id: SF_DQ_COMP_REQUIRED_IDENTITY_001
+    category: data_quality
+    dimension: completeness
+    condition:
+      type: field_null_ratio
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        fields:
+          Account: [Name]
+          Contact: [LastName]
+          Opportunity: [Name]
+          Lead: [LastName, Company]
+          Case: [Subject]
+        max_null_ratio: 0.0
+    severity: critical
+    expected: "Required identity fields are never blank org-wide"
+    recommendation: "Investigate integrations or page layouts allowing blank required fields"
+    weight: 1.5
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_COMP_KEY_CONTACT_CHANNELS_001
+    category: data_quality
+    dimension: completeness
+    condition:
+      type: field_null_ratio
+      params:
+        objects: [Contact, Lead]
+        fields:
+          Contact: [Email, Phone]
+          Lead: [Email, Phone]
+        max_null_ratio: 0.25
+    severity: high
+    expected: "Contact and Lead records have reachable Email or Phone for at least 75% of records"
+    recommendation: "Enforce email/phone capture at lead creation and on web-to-lead forms"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_COMP_OPPORTUNITY_CORE_001
+    category: data_quality
+    dimension: completeness
+    condition:
+      type: field_null_ratio
+      params:
+        objects: [Opportunity]
+        fields:
+          Opportunity: [StageName, CloseDate, Amount]
+        max_null_ratio: 0.15
+    severity: high
+    expected: "Opportunity pipeline fields (Stage, Close Date, Amount) populated for at least 85% of records"
+    recommendation: "Make StageName, CloseDate, and Amount required on Opportunity layouts"
+    weight: 1.2
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_COMP_RELATIONSHIP_LOOKUPS_001
+    category: data_quality
+    dimension: completeness
+    condition:
+      type: field_null_ratio
+      params:
+        objects: [Contact, Opportunity, Case]
+        fields:
+          Contact: [AccountId]
+          Opportunity: [AccountId]
+          Case: [ContactId]
+        max_null_ratio: 0.05
+    severity: high
+    expected: "Primary parent lookups (Account on Contact/Opp, Contact on Case) populated for at least 95% of records"
+    recommendation: "Require parent relationships at record creation or via validation rules"
+    weight: 1.3
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_COMP_ACCOUNT_ENRICHMENT_001
+    category: data_quality
+    dimension: completeness
+    condition:
+      type: field_null_ratio
+      params:
+        objects: [Account]
+        fields:
+          Account: [Phone, Website, Industry]
+        max_null_ratio: 0.3
+    severity: medium
+    expected: "Account enrichment fields populated for at least 70% of records"
+    recommendation: "Backfill Account Phone, Website, and Industry from enrichment tools or data vendors"
+    weight: 0.8
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 2: Validity ────────────────────────────────────────────────────
+  - id: SF_DQ_VALID_PICKLIST_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: picklist_value_invalid
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        fields: []
+        max_invalid_ratio: 0.02
+    severity: high
+    expected: "Picklist values match active values from Salesforce describe"
+    recommendation: "Clean inactive/legacy picklist values or restore missing active values"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_VALID_EMAIL_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: email_format_invalid
+      params:
+        objects: [Contact, Lead]
+        fields: [Email]
+        max_invalid_ratio: 0.05
+    severity: high
+    expected: "Email values match a basic email format (SOQL LIKE heuristic)"
+    recommendation: "Correct invalid emails and add validation rules or format checks"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_VALID_PHONE_001
+    category: data_quality
+    dimension: validity
+    condition:
+      # Intentional exception: SOQL cannot express locale phone regex; sample-capped check.
+      type: field_format_invalid
+      params:
+        objects: [Account, Contact, Lead]
+        fields: [Phone]
+        max_invalid_ratio: 0.1
+        max_sample_records: 2000
+    severity: medium
+    expected: "Phone values look like phone numbers (sample-based; requires_row_sample)"
+    recommendation: "Normalize phone formats and reject obviously invalid values"
+    weight: 0.8
+    requires_row_sample: true
+    enabled: true
+
+  - id: SF_DQ_VALID_WEBSITE_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: url_format_invalid
+      params:
+        objects: [Account, Lead]
+        fields: [Website]
+        max_invalid_ratio: 0.1
+    severity: medium
+    expected: "Website values start with http(s):// or www. (SOQL LIKE heuristic)"
+    recommendation: "Normalize website URLs at entry"
+    weight: 0.6
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_VALID_AMOUNT_NONNEG_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: numeric_range
+      params:
+        object: Opportunity
+        field: Amount
+        min_value: 0
+        max_invalid_ratio: 0.0
+    severity: high
+    expected: "Opportunity Amount is zero or positive"
+    recommendation: "Fix negative Amount values and add a validation rule Amount >= 0"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_VALID_PROBABILITY_RANGE_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: numeric_range
+      params:
+        object: Opportunity
+        field: Probability
+        min_value: 0
+        max_value: 100
+        max_invalid_ratio: 0.0
+    severity: medium
+    expected: "Opportunity Probability is between 0 and 100"
+    recommendation: "Correct out-of-range Probability values"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_VALID_CLOSEDATE_SANITY_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: date_range
+      params:
+        object: Opportunity
+        field: CloseDate
+        max_years_future: 5
+        max_invalid_ratio: 0.01
+    severity: medium
+    expected: "Opportunity CloseDate is not more than 5 years in the future"
+    recommendation: "Review Opportunities with unrealistic far-future close dates"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 5: Uniqueness ────────────────────────────────────────────────────
+  - id: SF_DQ_UNI_ACCOUNT_NAME_WEBSITE_001
+    category: data_quality
+    dimension: uniqueness
+    condition:
+      type: exact_duplicate_keys
+      params:
+        object: Account
+        key_fields: [Name, Website]
+        max_duplicate_groups: 0
+    severity: high
+    expected: "No exact duplicate Accounts on Name+Website in the sample"
+    recommendation: "Merge duplicate Accounts and configure matching rules"
+    weight: 1.2
+    requires_row_sample: true
+    enabled: true
+
+  - id: SF_DQ_UNI_CONTACT_EMAIL_001
+    category: data_quality
+    dimension: uniqueness
+    condition:
+      type: exact_duplicate_keys
+      params:
+        object: Contact
+        key_fields: [Email]
+        max_duplicate_groups: 0
+    severity: high
+    expected: "No exact duplicate Contacts on Email in the sample"
+    recommendation: "Merge duplicate Contacts sharing the same email address"
+    weight: 1.2
+    requires_row_sample: true
+    enabled: true
+
+  - id: SF_DQ_UNI_LEAD_EMAIL_001
+    category: data_quality
+    dimension: uniqueness
+    condition:
+      type: exact_duplicate_keys
+      params:
+        object: Lead
+        key_fields: [Email]
+        max_duplicate_groups: 0
+    severity: high
+    expected: "No exact duplicate Leads on Email in the sample"
+    recommendation: "Dedupe Leads by email before assignment or conversion"
+    weight: 1.1
+    requires_row_sample: true
+    enabled: true
+
+  - id: SF_DQ_UNI_CASE_SUBJECT_CONTACT_001
+    category: data_quality
+    dimension: uniqueness
+    condition:
+      type: exact_duplicate_keys
+      params:
+        object: Case
+        key_fields: [Subject, ContactId]
+        max_duplicate_groups: 5
+    severity: medium
+    expected: "Few duplicate Case Subject+Contact combinations in the sample"
+    recommendation: "Review repeated Case subjects for the same Contact — may indicate duplicate tickets"
+    weight: 0.6
+    requires_row_sample: true
+    enabled: true
+
+  - id: SF_DQ_NATIVE_DUP_RULE_STATUS_001
+    category: data_quality
+    dimension: uniqueness
+    condition:
+      type: native_dup_rule_status
+      params:
+        objects: [Account, Contact, Lead]
+        require_active: true
+    severity: high
+    expected: "Salesforce native Duplicate Rules are enabled for Account, Contact, and Lead"
+    recommendation: "Enable and configure Salesforce Duplicate Management (Duplicate Rules + Matching Rules) per Optimizer guidance"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 6: Referential Integrity ───────────────────────────────────────
+  - id: SF_DQ_REF_CONTACT_ACCOUNT_001
+    category: data_quality
+    dimension: referential_integrity
+    condition:
+      type: orphan_lookup
+      params:
+        object: Contact
+        lookup_field: AccountId
+        parent_object: Account
+        max_orphan_ratio: 0.0
+    severity: critical
+    expected: "Contact.AccountId references an existing Account in the org"
+    recommendation: "Fix orphaned Contact.AccountId values or clear invalid lookups"
+    weight: 1.5
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_REF_OPP_ACCOUNT_001
+    category: data_quality
+    dimension: referential_integrity
+    condition:
+      type: orphan_lookup
+      params:
+        object: Opportunity
+        lookup_field: AccountId
+        parent_object: Account
+        max_orphan_ratio: 0.0
+    severity: high
+    expected: "Opportunity.AccountId references an existing Account"
+    recommendation: "Repair or reassign Opportunities with broken Account links"
+    weight: 1.2
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_REF_CASE_CONTACT_001
+    category: data_quality
+    dimension: referential_integrity
+    condition:
+      type: orphan_lookup
+      params:
+        object: Case
+        lookup_field: ContactId
+        parent_object: Contact
+        max_orphan_ratio: 0.0
+    severity: high
+    expected: "Case.ContactId references an existing Contact"
+    recommendation: "Fix Cases pointing to deleted or invalid Contacts"
+    weight: 1.2
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_REF_CASE_ACCOUNT_001
+    category: data_quality
+    dimension: referential_integrity
+    condition:
+      type: orphan_lookup
+      params:
+        object: Case
+        lookup_field: AccountId
+        parent_object: Account
+        max_orphan_ratio: 0.02
+    severity: medium
+    expected: "Case.AccountId references an existing Account when populated"
+    recommendation: "Clear or repair invalid Case.AccountId lookups"
+    weight: 0.9
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_REF_OPP_PRIMARY_CONTACT_001
+    category: data_quality
+    dimension: referential_integrity
+    condition:
+      type: orphan_lookup
+      params:
+        object: Opportunity
+        lookup_field: ContactId
+        parent_object: Contact
+        max_orphan_ratio: 0.02
+    severity: medium
+    expected: "Opportunity.ContactId references an existing Contact when populated"
+    recommendation: "Repair invalid Opportunity primary Contact lookups"
+    weight: 0.8
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 3: Consistency ─────────────────────────────────────────────────
+  - id: SF_DQ_CONS_COUNTRY_ACCOUNT_001
+    category: data_quality
+    dimension: consistency
+    condition:
+      type: country_vocabulary_variance
+      params:
+        objects: [Account]
+        fields: [BillingCountry, ShippingCountry]
+        max_distinct_raw_forms: 3
+    severity: medium
+    expected: "Account country fields use a controlled vocabulary (≤3 raw spellings per field)"
+    recommendation: "Standardize country values via picklist or validation rule"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_CONS_COUNTRY_CONTACT_001
+    category: data_quality
+    dimension: consistency
+    condition:
+      type: country_vocabulary_variance
+      params:
+        objects: [Contact, Lead]
+        fields: [MailingCountry, Country]
+        max_distinct_raw_forms: 3
+    severity: medium
+    expected: "Contact/Lead country fields use consistent spelling"
+    recommendation: "Align Contact and Lead country entry with Account standard"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_CONS_INDUSTRY_ACCOUNT_001
+    category: data_quality
+    dimension: consistency
+    condition:
+      type: value_normalization_check
+      params:
+        objects: [Account]
+        fields: [Industry]
+        max_distinct_raw_forms: 25
+    severity: low
+    expected: "Account Industry uses a manageable distinct value set for reporting"
+    recommendation: "Consolidate free-text Industry variants into standard picklist values"
+    weight: 0.5
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 4: Accuracy (internal plausibility proxies) ────────────────────
+  - id: SF_DQ_ACC_CLOSED_WON_AMOUNT_001
+    category: data_quality
+    dimension: accuracy
+    condition:
+      type: cross_field_rule
+      params:
+        object: Opportunity
+        violation: "StageName = 'Closed Won' AND (Amount = null OR Amount <= 0)"
+        max_violation_ratio: 0.02
+    severity: high
+    expected: "Closed Won Opportunities have Amount > 0"
+    recommendation: "Backfill Amount on Closed Won deals or correct stage misclassification"
+    weight: 1.1
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_ACC_CLOSED_OPP_FUTURE_CLOSE_001
+    category: data_quality
+    dimension: accuracy
+    condition:
+      type: cross_field_rule
+      params:
+        object: Opportunity
+        violation: "IsClosed = true AND CloseDate > TODAY"
+        max_violation_ratio: 0.0
+    severity: medium
+    expected: "Closed Opportunities do not have CloseDate in the future"
+    recommendation: "Correct CloseDate on closed Opportunities"
+    weight: 0.8
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 7: Standardization ─────────────────────────────────────────────
+  - id: SF_DQ_STD_PHONE_E164_HINT_001
+    category: data_quality
+    dimension: standardization
+    condition:
+      # Intentional sample exception: E.164 / locale phone shape needs true regex.
+      type: regex_format
+      params:
+        objects: [Account, Contact, Lead]
+        fields: [Phone]
+        max_invalid_ratio: 0.15
+        max_sample_records: 2000
+    severity: low
+    expected: "Phone numbers follow a recognizable format (sample-based heuristic; requires_row_sample)"
+    recommendation: "Normalize phones to E.164 or org standard at entry"
+    weight: 0.5
+    requires_row_sample: true
+    enabled: true
+
+  # ── Module 8: Metadata Validation ─────────────────────────────────────────
+  - id: SF_DQ_META_FIELD_DESCRIPTION_001
+    category: metadata
+    dimension: metadata_validation
+    condition:
+      type: metadata_field_check
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        custom_only: true
+        max_missing_description_ratio: 0.6
+    severity: medium
+    expected: "Most custom fields have business descriptions (Salesforce Optimizer guidance)"
+    recommendation: "Document custom fields in Setup; remove unused fields"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_META_LOW_USAGE_FIELDS_001
+    category: metadata
+    dimension: metadata_validation
+    condition:
+      type: field_usage_check
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        custom_only: true
+        min_population_ratio: 0.01
+    severity: low
+    expected: "Custom fields populated in at least 1% of records or flagged for retirement"
+    recommendation: "Archive or delete unused custom fields per Optimizer Field Usage patterns"
+    weight: 0.6
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_META_LEGACY_NAMING_001
+    category: metadata
+    dimension: metadata_validation
+    condition:
+      type: naming_pattern_check
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        patterns: ["_OLD", "_deprecated", "_backup", "_temp", "_test"]
+        max_matching_fields: 0
+    severity: medium
+    expected: "No active custom fields use legacy/_deprecated naming suffixes"
+    recommendation: "Retire or rename legacy custom fields still present in production schema"
+    weight: 0.6
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 9: Business Rules ──────────────────────────────────────────────
+  # Client/org-specific process rules live in playbooks/company/ (disabled by
+  # default). This Salesforce layer only keeps a disabled template placeholder.
+  - id: SF_DQ_BIZ_TEMPLATE_PLACEHOLDER_001
+    category: data_quality
+    dimension: business_rules
+    condition:
+      type: conditional_null_ratio
+      params:
+        object: Opportunity
+        field: Amount
+        filter: "StageName = 'Closed Won'"
+        max_null_ratio: 0.0
+    severity: info
+    expected: "Template only — replace with client-approved Company Governance rules"
+    recommendation: "Copy playbooks/company/example_business_rules.yml and enable after review"
+    weight: 0.0
+    requires_row_sample: false
+    enabled: false
+
+  # ── Module 10: Governance & Ownership ─────────────────────────────────────
+  - id: SF_DQ_GOV_OWNER_NULL_001
+    category: governance
+    dimension: governance_ownership
+    condition:
+      type: owner_null_ratio
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        max_null_ratio: 0.0
+    severity: critical
+    expected: "All records have an assigned Owner"
+    recommendation: "Assign default owners and fix integration paths that omit OwnerId"
+    weight: 1.2
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_GOV_INACTIVE_OWNER_001
+    category: governance
+    dimension: governance_ownership
+    condition:
+      type: owner_status_check
+      params:
+        objects: [Account, Contact, Opportunity, Lead, Case]
+        max_inactive_owner_ratio: 0.01
+    severity: high
+    expected: "Fewer than 1% of records owned by deactivated users"
+    recommendation: "Bulk reassign records from inactive users to active owners"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_GOV_ACCOUNT_OWNERSHIP_CONCENTRATION_001
+    category: governance
+    dimension: governance_ownership
+    condition:
+      type: distribution_check
+      params:
+        object: Account
+        max_owner_concentration_ratio: 0.7
+        min_records: 50
+    severity: medium
+    expected: "No single user owns more than 70% of Accounts (in orgs with 50+ Accounts)"
+    recommendation: "Redistribute Account ownership to reduce key-person dependency"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 11: Security & Compliance (metadata-only scope) ────────────────
+  - id: SF_DQ_SEC_OWD_SENSITIVE_OBJECTS_001
+    category: security
+    dimension: security_compliance
+    condition:
+      type: owd_check
+      params:
+        objects: [Case, Opportunity, Contact]
+        forbidden_sharing_models: [ReadWrite, Edit]
+    severity: high
+    expected: "Sensitive objects are not org-wide Public Read/Write"
+    recommendation: "Tighten OWD for Case/Opportunity/Contact per security policy"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_SEC_PROFILE_SPRAWL_001
+    category: security
+    dimension: security_compliance
+    condition:
+      type: permission_sprawl_check
+      params:
+        max_profiles_per_100_users: 30
+    severity: medium
+    expected: "Profile count is proportionate to active user count"
+    recommendation: "Consolidate profiles and prefer permission sets over profile proliferation"
+    weight: 0.6
+    requires_row_sample: false
+    enabled: true
+
+  # ── Module 12: Timeliness (object-specific thresholds) ────────────────────
+  - id: SF_DQ_TIME_STALE_LEAD_001
+    category: data_quality
+    dimension: timeliness
+    condition:
+      type: staleness_check
+      params:
+        objects: [Lead]
+        stale_days: 90
+        max_stale_ratio: 0.5
+    severity: medium
+    expected: "At least half of Leads touched within 90 days"
+    recommendation: "Run lead recycling or archival for untouched Leads"
+    weight: 0.8
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_TIME_STALE_ACCOUNT_001
+    category: data_quality
+    dimension: timeliness
+    condition:
+      type: stale_records
+      params:
+        objects: [Account]
+        stale_days: 365
+        max_stale_ratio: 0.5
+    severity: low
+    expected: "At least half of Accounts modified within the past year"
+    recommendation: "Identify dormant Accounts for enrichment or archival"
+    weight: 0.5
+    requires_row_sample: false
+    enabled: true
+
+  - id: SF_DQ_TIME_STALE_OPP_OPEN_001
+    category: data_quality
+    dimension: timeliness
+    condition:
+      type: cross_field_rule
+      params:
+        object: Opportunity
+        violation: "IsClosed = false AND LastModifiedDate < LAST_N_DAYS:180"
+        max_violation_ratio: 0.25
+    severity: medium
+    expected: "Open Opportunities stale >180 days should be less than 25% of open pipeline"
+    recommendation: "Review long-idle open Opportunities for close or stage update"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true

@@ -1,0 +1,32 @@
+# Copy to configs/connections.yaml (gitignored) and point env vars at your secrets.
+# Add one entry per Salesforce org — same CLI works for every account.
+
+connections:
+  - id: sf-dev-sandbox
+    crm_type: salesforce
+    auth:
+      type: client_credentials   # or refresh_token; later: jwt
+      login_url: https://login.salesforce.com
+      client_id_env: SF_CLIENT_ID
+      client_secret_env: SF_CLIENT_SECRET
+    api_version: "61.0"
+    objects: [Account, Contact, Opportunity]
+    sampling:
+      max_records: 10000
+      small_object_threshold: 5000
+      pk_chunking_threshold: 500000
+      pk_chunk_size: 250000
+      max_concurrent_objects: 3
+      low_usage_field_threshold: 0.01
+
+  # Example: Postman-style refresh token for another org
+  # - id: sf-client-acme
+  #   crm_type: salesforce
+  #   auth:
+  #     type: refresh_token
+  #     login_url: https://login.salesforce.com
+  #     client_id_env: SF_ACME_CLIENT_ID
+  #     client_secret_env: SF_ACME_CLIENT_SECRET
+  #     refresh_token_env: SF_ACME_REFRESH_TOKEN
+  #   api_version: "61.0"
+  #   objects: [Account, Contact]

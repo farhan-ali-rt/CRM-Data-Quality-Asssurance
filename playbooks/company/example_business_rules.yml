@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=../schema/playbook.schema.json
+#
+# Example business rules — these encode assumptions about this org's process and are NOT
+# enabled by default. Review and adapt before enabling for a specific client engagement.
+#
+apiVersion: crm-health/v1
+kind: Playbook
+metadata:
+  id: company-example-business-rules
+  name: Example Company Business Rules
+  layer: company
+  version: "1.0.0"
+  tenant_id: null
+rules:
+  - id: SF_DQ_BIZ_OPP_CLOSED_WON_AMOUNT_001
+    category: data_quality
+    dimension: business_rules
+    condition:
+      type: conditional_null_ratio
+      params:
+        object: Opportunity
+        field: Amount
+        filter: "StageName = 'Closed Won'"
+        max_null_ratio: 0.0
+    severity: critical
+    expected: "Closed Won Opportunities always have Amount populated"
+    recommendation: "Add validation rule: Amount required when Stage = Closed Won"
+    weight: 1.3
+    requires_row_sample: false
+    enabled: false
+
+  - id: SF_DQ_BIZ_CASE_CLOSED_NO_CONTACT_001
+    category: data_quality
+    dimension: business_rules
+    condition:
+      type: conditional_null_ratio
+      params:
+        object: Case
+        field: ContactId
+        filter: "IsClosed = true"
+        max_null_ratio: 0.05
+    severity: medium
+    expected: "Closed Cases retain Contact linkage for audit trail"
+    recommendation: "Require Contact on Case close or document exception process"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: false
+
+  - id: SF_DQ_BIZ_LEAD_UNCONVERTED_STALE_001
+    category: data_quality
+    dimension: business_rules
+    condition:
+      type: cross_field_rule
+      params:
+        object: Lead
+        violation: "IsConverted = false AND LastActivityDate = null AND CreatedDate < LAST_N_DAYS:180"
+        max_violation_ratio: 0.3
+    severity: medium
+    expected: "Unconverted Leads older than 180 days should not lack any activity"
+    recommendation: "Recycle or disqualify stale Leads with no activity"
+    weight: 0.6
+    requires_row_sample: false
+    enabled: false

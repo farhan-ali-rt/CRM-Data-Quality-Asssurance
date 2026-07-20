@@ -1,0 +1,126 @@
+# yaml-language-server: $schema=../schema/playbook.schema.json
+apiVersion: crm-health/v1
+kind: Playbook
+metadata:
+  id: generic-data-quality-v1
+  name: Generic CRM Data Quality
+  layer: generic
+  version: "1.0.0"
+  tenant_id: null
+rules:
+  - id: DQ_COMPLETENESS_001
+    category: data_quality
+    dimension: completeness
+    condition:
+      type: field_null_ratio
+      params:
+        objects: [Account, Contact, Opportunity]
+        fields:
+          Account: [Name, Phone, Website]
+          Contact: [LastName, Email, Phone]
+          Opportunity: [Name, StageName, CloseDate]
+        max_null_ratio: 0.2
+    severity: high
+    expected: "Key business fields are populated for at least 80% of sampled records"
+    recommendation: "Backfill missing values or enforce required entry at create/update"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: DQ_VALIDITY_EMAIL_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: email_format_invalid
+      params:
+        objects: [Contact, Lead]
+        fields: [Email]
+        max_invalid_ratio: 0.05
+    severity: high
+    expected: "Email values match a basic email format (SOQL LIKE heuristic)"
+    recommendation: "Correct invalid emails and add validation rules or format checks"
+    weight: 1.0
+    requires_row_sample: false
+    enabled: true
+
+  - id: DQ_VALIDITY_PHONE_001
+    category: data_quality
+    dimension: validity
+    condition:
+      # Intentional exception: locale phone shape needs sample/regex — not aggregate SOQL.
+      type: field_format_invalid
+      params:
+        objects: [Account, Contact]
+        fields: [Phone]
+        max_invalid_ratio: 0.1
+        max_sample_records: 2000
+    severity: medium
+    expected: "Phone values look like phone numbers (sample-based; requires_row_sample)"
+    recommendation: "Normalize phone formats and reject obviously invalid values"
+    weight: 0.8
+    requires_row_sample: true
+    enabled: true
+
+  - id: DQ_VALIDITY_URL_001
+    category: data_quality
+    dimension: validity
+    condition:
+      type: url_format_invalid
+      params:
+        objects: [Account]
+        fields: [Website]
+        max_invalid_ratio: 0.1
+    severity: medium
+    expected: "Website values start with http(s):// or www. (SOQL LIKE heuristic)"
+    recommendation: "Normalize website URLs at entry"
+    weight: 0.6
+    requires_row_sample: false
+    enabled: true
+
+  - id: DQ_UNIQUENESS_001
+    category: data_quality
+    dimension: uniqueness
+    condition:
+      type: exact_duplicate_keys
+      params:
+        object: Account
+        key_fields: [Name, Website]
+        max_duplicate_groups: 0
+    severity: high
+    expected: "No exact duplicate Accounts on Name+Website in the sample"
+    recommendation: "Merge duplicate Accounts and add matching rules"
+    weight: 1.2
+    requires_row_sample: true
+    enabled: true
+
+  - id: DQ_CONSISTENCY_COUNTRY_001
+    category: data_quality
+    dimension: consistency
+    condition:
+      type: country_vocabulary_variance
+      params:
+        objects: [Account, Contact]
+        fields: [BillingCountry, MailingCountry]
+        max_distinct_raw_forms: 3
+    severity: medium
+    expected: "Country values use a consistent vocabulary (e.g. US not USA/United States mixed)"
+    recommendation: "Standardize country picklists or controlled vocabulary"
+    weight: 0.7
+    requires_row_sample: false
+    enabled: true
+
+  - id: DQ_TIMELINESS_001
+    category: data_quality
+    dimension: timeliness
+    condition:
+      type: stale_records
+      params:
+        objects: [Account, Contact, Opportunity]
+        stale_days: 365
+        max_stale_ratio: 0.4
+    severity: medium
+    expected: "Most records were modified within the last year"
+    recommendation: "Review stale records for archival or data refresh campaigns"
+    weight: 0.8
+    requires_row_sample: false
+    enabled: true

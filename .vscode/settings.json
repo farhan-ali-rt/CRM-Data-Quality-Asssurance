@@ -1,0 +1,12 @@
+{
+  "yaml.schemas": {
+    "./playbooks/schema/playbook.schema.json": [
+      "playbooks/generic/**/*.yml",
+      "playbooks/generic/**/*.yaml",
+      "playbooks/salesforce/**/*.yml",
+      "playbooks/salesforce/**/*.yaml",
+      "playbooks/company/**/*.yml",
+      "playbooks/company/**/*.yaml"
+    ]
+  }
+}

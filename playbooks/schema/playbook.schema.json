@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://crm-health.local/schemas/playbook.schema.json",
+  "title": "CRM Health Playbook",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "crm-health/v1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Playbook"
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["id", "name", "layer", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "layer": {
+          "type": "string",
+          "enum": ["generic", "salesforce", "hubspot", "suitecrm", "company"]
+        },
+        "version": { "type": "string", "minLength": 1 },
+        "tenant_id": { "type": ["string", "null"] }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "condition", "severity", "expected", "recommendation"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "category": {
+            "type": "string",
+            "enum": ["metadata", "data_quality", "security", "automation", "governance", "documentation"]
+          },
+          "dimension": {
+            "type": ["string", "null"],
+            "description": "Playbook module / data-quality dimension (12-module framework per playbook_reference.md)",
+            "enum": [
+              null,
+              "completeness",
+              "validity",
+              "consistency",
+              "accuracy",
+              "uniqueness",
+              "referential_integrity",
+              "standardization",
+              "metadata_validation",
+              "business_rules",
+              "governance_ownership",
+              "security_compliance",
+              "timeliness",
+              "anomaly"
+            ]
+          },
+          "condition": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Rule runner condition type; parametrized templates reuse one type across many field/object combinations",
+                "enum": [
+                  "field_null_ratio",
+                  "conditional_null_ratio",
+                  "field_format_invalid",
+                  "email_format_invalid",
+                  "url_format_invalid",
+                  "regex_format",
+                  "numeric_range",
+                  "date_range",
+                  "cross_field_rule",
+                  "picklist_value_invalid",
+                  "value_normalization_check",
+                  "format_consistency",
+                  "cross_object_match",
+                  "exact_duplicate_keys",
+                  "fuzzy_duplicate",
+                  "native_dup_rule_status",
+                  "native_dup_bypass_check",
+                  "orphan_lookup",
+                  "circular_reference",
+                  "rollup_consistency_check",
+                  "cascade_field_check",
+                  "metadata_field_check",
+                  "field_usage_check",
+                  "layout_field_count",
+                  "naming_pattern_check",
+                  "semantic_duplicate_field",
+                  "owner_null_ratio",
+                  "owner_status_check",
+                  "distribution_check",
+                  "field_level_security_check",
+                  "owd_check",
+                  "permission_sprawl_check",
+                  "stale_records",
+                  "staleness_check",
+                  "country_vocabulary_variance",
+                  "stage_duration_outlier",
+                  "latency_check"
+                ]
+              },
+              "params": { "type": "object" }
+            }
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low", "info"]
+          },
+          "expected": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string", "minLength": 1 },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Relative contribution weight for health scoring (Phase C+)"
+          },
+          "requires_row_sample": {
+            "type": "boolean",
+            "description": "When true, rule must inspect row-level samples; when false, aggregate/metadata only. Omit to let the engine infer from condition type."
+          },
+          "enabled": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

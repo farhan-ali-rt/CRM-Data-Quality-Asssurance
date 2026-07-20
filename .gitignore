@@ -1,0 +1,45 @@
+.env
+*.pyc
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+out/
+configs/connections.yaml
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+
+
+# # .gitignore
+
+# # Secrets / real credentials - NEVER commit
+# .env
+# configs/connections.yaml
+# *.key
+# *.pem
+# secrets/
+
+# # Python
+# __pycache__/
+# *.pyc
+# .pytest_cache/
+# *.egg-info/
+# build/
+# dist/
+# venv/
+# .venv/
+
+# # Output / generated data - never commit findings from real orgs
+# out/
+# *.log
+
+# # IDE
+# .vscode/
+# .idea/
